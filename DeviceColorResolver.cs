@@ -355,7 +355,18 @@ namespace iDeviceInfo
             ColorEntry? best = null;
             double bestDist = double.MaxValue;
 
-            foreach (var c in candidates)
+            // Plain RGB distance lets brightness outweigh tint: the iPhone 6 Space Gray
+            // back (#b4b5b9, a neutral gray) is nearer to Gold (#D5BEAA) than to
+            // Space Gray (#9D9EA3). Only compare a neutral reading with neutral colors
+            // (Silver, Space Gray, Black, White) and a tinted one with tinted colors.
+            bool targetNeutral = Chroma(target) <= NeutralChroma;
+            var pool = candidates
+                .Where(c => !string.IsNullOrEmpty(c.Hex) &&
+                            (Chroma(SplitRgb(c.Hex.TrimStart('#'))) <= TintedChroma) == targetNeutral)
+                .ToList();
+            if (pool.Count == 0) pool = candidates;
+
+            foreach (var c in pool)
             {
                 if (string.IsNullOrEmpty(c.Hex)) continue;
                 (int r, int g, int b) cc = SplitRgb(c.Hex.TrimStart('#'));
@@ -369,6 +380,14 @@ namespace iDeviceInfo
             // (~80 per channel) so we never label a color we can't justify.
             return bestDist <= 3 * 80 * 80 ? best : null;
         }
+
+        // A reading at or below NeutralChroma is gray; a palette color is treated as
+        // neutral up to TintedChroma (gray finishes are never perfectly flat).
+        private const int NeutralChroma = 15;
+        private const int TintedChroma  = 20;
+
+        private static int Chroma((int r, int g, int b) c)
+            => Math.Max(c.r, Math.Max(c.g, c.b)) - Math.Min(c.r, Math.Min(c.g, c.b));
 
         private static (int r, int g, int b) SplitRgb(string hex) =>
             (Convert.ToInt32(hex[..2], 16),
