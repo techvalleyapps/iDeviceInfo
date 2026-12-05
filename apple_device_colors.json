@@ -4280,6 +4280,113 @@
           "hex": "#262326"
         }
       ]
+    },
+    "iPod5,1": {
+      "name": "iPod touch (5th generation)",
+      "type": "iPod",
+      "released": "2012-10-11",
+      "models": [
+        "A1421",
+        "A1509"
+      ],
+      "colors": [
+        {
+          "name": "Black & Slate",
+          "hex": "#3B3B3C"
+        },
+        {
+          "name": "White & Silver",
+          "hex": "#E2E3E4"
+        },
+        {
+          "name": "Pink",
+          "hex": "#E8A1B6"
+        },
+        {
+          "name": "Yellow",
+          "hex": "#EFD35C"
+        },
+        {
+          "name": "Blue",
+          "hex": "#3C9AD6"
+        },
+        {
+          "name": "Space Gray",
+          "hex": "#8C8B8F"
+        },
+        {
+          "name": "(PRODUCT)RED",
+          "hex": "#C4283A"
+        }
+      ]
+    },
+    "iPod7,1": {
+      "name": "iPod touch (6th generation)",
+      "type": "iPod",
+      "released": "2015-07-15",
+      "models": [
+        "A1574"
+      ],
+      "colors": [
+        {
+          "name": "Space Gray",
+          "hex": "#8C8B8F"
+        },
+        {
+          "name": "Silver",
+          "hex": "#E2E3E4"
+        },
+        {
+          "name": "Gold",
+          "hex": "#E3CCB2"
+        },
+        {
+          "name": "Pink",
+          "hex": "#E8A1B6"
+        },
+        {
+          "name": "Blue",
+          "hex": "#2E8FC9"
+        },
+        {
+          "name": "(PRODUCT)RED",
+          "hex": "#C4283A"
+        }
+      ]
+    },
+    "iPod9,1": {
+      "name": "iPod touch (7th generation)",
+      "type": "iPod",
+      "released": "2019-05-28",
+      "models": [
+        "A2178"
+      ],
+      "colors": [
+        {
+          "name": "Space Gray",
+          "hex": "#8C8B8F"
+        },
+        {
+          "name": "Silver",
+          "hex": "#E2E3E4"
+        },
+        {
+          "name": "Gold",
+          "hex": "#E3CCB2"
+        },
+        {
+          "name": "Pink",
+          "hex": "#E8A1B6"
+        },
+        {
+          "name": "Blue",
+          "hex": "#2E8FC9"
+        },
+        {
+          "name": "(PRODUCT)RED",
+          "hex": "#C4283A"
+        }
+      ]
     }
   },
   "enclosureCodes": {

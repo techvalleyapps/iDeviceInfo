@@ -901,6 +901,10 @@ namespace iDeviceInfo
             ["iPad7,2"]    = "iPad Pro 12.9-inch (2nd generation)",
             // ── iPod touch 7th gen (2019) ─────────────────────────────────
             ["iPod9,1"]    = "iPod touch (7th generation)",
+            // ── iPod touch 6th gen (2015) ─────────────────────────────────
+            ["iPod7,1"]    = "iPod touch (6th generation)",
+            // ── iPod touch 5th gen (2012) ─────────────────────────────────
+            ["iPod5,1"]    = "iPod touch (5th generation)",
         };
 
         // ── Erase ─────────────────────────────────────────────────────────
