@@ -134,6 +134,8 @@ namespace iDeviceInfo
             _watcher.DeviceConnected        += onConnected;
             _watcher.DeviceDisconnected     += onDisconnected;
 
+            _window.EraseRequested += (_, info) => _ = EraseDeviceAsync(info);
+
             // ── Show-window signal (second launch) ────────────────────────
             Program.ShowWindowRequested += () =>
                 _window.Invoke(() => _window.ShowFromTray());
@@ -297,6 +299,37 @@ namespace iDeviceInfo
                 Process.Start(new ProcessStartInfo(_pendingUpdate.HtmlUrl) { UseShellExecute = true });
             }
             catch { }
+        }
+
+        // ── Erase ─────────────────────────────────────────────────────────
+
+        private bool _eraseInProgress;
+
+        private async System.Threading.Tasks.Task EraseDeviceAsync(DeviceInfo info)
+        {
+            if (_eraseInProgress) return;
+
+            using (var confirm = new EraseConfirmForm(info))
+                if (confirm.ShowDialog(_window) != DialogResult.OK) return;
+
+            _eraseInProgress = true;
+            _window.SetEraseBusy(true);
+            try
+            {
+                string? error = await _watcher.EraseDeviceAsync(info.SerialNumber);
+                if (error == null)
+                    MessageBox.Show(_window,
+                        $"Erase started on {info.DeviceName}.\nThe device will restart and show the setup screen when done.",
+                        "iDeviceInfo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                else
+                    MessageBox.Show(_window, $"Could not erase {info.DeviceName}:\n{error}",
+                        "iDeviceInfo", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+            finally
+            {
+                _eraseInProgress = false;
+                _window.SetEraseBusy(false);
+            }
         }
 
         // ── Device menu items ─────────────────────────────────────────────

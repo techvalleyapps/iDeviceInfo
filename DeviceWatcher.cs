@@ -147,6 +147,7 @@ namespace iDeviceInfo
         private void ServiceWatchdog()
         {
             int lastPid = 0;
+            DateTime lastServiceStart = DateTime.MinValue;
             while (!_disposed)
             {
                 Thread.Sleep(3000);
@@ -159,10 +160,107 @@ namespace iDeviceInfo
                 }
                 catch { continue; }
 
-                bool serviceChanged = pid != 0 && lastPid != pid && (lastPid != 0 || _amdSubscription == IntPtr.Zero);
-                if (pid != 0) lastPid = pid;
-                if (serviceChanged && !_disposed) ResubscribeAmd();
+                // Service not running (stopped, or set to Manual and only started by tools
+                // like 3uTools): start it ourselves — the app already runs as administrator.
+                if (pid == 0)
+                {
+                    if (DateTime.UtcNow - lastServiceStart > TimeSpan.FromSeconds(30))
+                    {
+                        lastServiceStart = DateTime.UtcNow;
+                        TryStartAppleService();
+                    }
+                    continue;
+                }
+
+                bool serviceChanged = lastPid != pid && (lastPid != 0 || _amdSubscription == IntPtr.Zero);
+                lastPid = pid;
+                if (serviceChanged && !_disposed) { ResubscribeAmd(); continue; }
+
+                CheckSubscriptionHealth();
             }
+        }
+
+        // ── Subscription health check ─────────────────────────────────────
+
+        // UDIDs the AMD callback has reported since the current subscription started.
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> _seenUdids =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        // When usbmux first listed a device that the callback had not reported.
+        private readonly Dictionary<string, DateTime> _unreportedSince = new(StringComparer.OrdinalIgnoreCase);
+        private DateTime _lastHealthResub = DateTime.MinValue;
+        private TimeSpan _healthBackoff   = TimeSpan.FromSeconds(20);
+        private int      _healthResubCount;
+
+        /// <summary>
+        /// The notification subscription can be accepted yet never deliver events (e.g. the
+        /// app started before the service was fully up). It then only recovered when another
+        /// tool such as 3uTools restarted the service. Compare against what usbmuxd itself
+        /// reports and subscribe again when a plugged-in device was never announced to us.
+        /// </summary>
+        private void CheckSubscriptionHealth()
+        {
+            if (_amdSubscription == IntPtr.Zero) return;
+
+            List<string>? udids = UsbmuxClient.ListUsbDeviceUdids();
+            if (udids == null) return;
+
+            var now = DateTime.UtcNow;
+            foreach (var key in _unreportedSince.Keys.ToList())
+                if (!udids.Contains(key, StringComparer.OrdinalIgnoreCase) || _seenUdids.ContainsKey(key))
+                    _unreportedSince.Remove(key);
+
+            bool stale = false;
+            foreach (var udid in udids)
+            {
+                if (_seenUdids.ContainsKey(udid)) continue;
+                if (!_unreportedSince.TryGetValue(udid, out var since))
+                    _unreportedSince[udid] = now;
+                else if (now - since > TimeSpan.FromSeconds(6))
+                    stale = true;
+            }
+
+            if (!stale)
+            {
+                if (_unreportedSince.Count == 0) _healthBackoff = TimeSpan.FromSeconds(20);
+                return;
+            }
+            if (now - _lastHealthResub < _healthBackoff) return;
+
+            _lastHealthResub = now;
+            _healthResubCount++;
+            // If resubscribing doesn't help, back off so we don't churn forever.
+            _healthBackoff = TimeSpan.FromSeconds(Math.Min(300, _healthBackoff.TotalSeconds * 2));
+            _unreportedSince.Clear();
+            ResubscribeAmd();
+        }
+
+        private static void TryStartAppleService()
+        {
+            try
+            {
+                using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                    "sc.exe", "start \"Apple Mobile Device Service\"")
+                {
+                    CreateNoWindow  = true,
+                    UseShellExecute = false
+                });
+                p?.WaitForExit(5000);
+            }
+            catch { }
+        }
+
+        private static string? DeviceUdid(IntPtr device)
+        {
+            try
+            {
+                IntPtr s = AMD.AMDeviceCopyDeviceIdentifier(device);
+                if (s == IntPtr.Zero) return null;
+                string? id = CF.CFValueToString(s);
+                CF.CFRelease(s);
+                return id == null ? null : UsbmuxClient.NormalizeUdid(id);
+            }
+            catch { return null; }
         }
 
         private readonly object _resubLock = new();
@@ -197,6 +295,7 @@ namespace iDeviceInfo
                     _handleToSerial.Clear();
                 }, null);
 
+                _seenUdids.Clear();
                 StartAmdThread();
             }
         }
@@ -300,6 +399,13 @@ namespace iDeviceInfo
                 if (AMD.AMDeviceGetInterfaceType(device) != AMD.INTERFACE_USB) return;
             }
             catch { /* if the call fails, allow through */ }
+
+            string? udid = DeviceUdid(device);
+            if (udid != null)
+            {
+                if (msg == AMD.MSG_CONNECTED) _seenUdids[udid] = 0;
+                else if (msg == AMD.MSG_DISCONNECTED) _seenUdids.TryRemove(udid, out _);
+            }
 
             if (msg == AMD.MSG_CONNECTED)
             {
@@ -773,6 +879,38 @@ namespace iDeviceInfo
             ["iPod9,1"]    = "iPod touch (7th generation)",
         };
 
+        // ── Erase ─────────────────────────────────────────────────────────
+
+        /// <summary>
+        /// Sends "Erase All Content and Settings" to the device with this serial.
+        /// Must be called on the UI thread. Returns null on success, or an error message.
+        /// </summary>
+        public System.Threading.Tasks.Task<string?> EraseDeviceAsync(string serial)
+        {
+            IntPtr device = _handleToSerial
+                .FirstOrDefault(kv => string.Equals(kv.Value, serial, StringComparison.OrdinalIgnoreCase)).Key;
+            if (device == IntPtr.Zero)
+                return System.Threading.Tasks.Task.FromResult<string?>("The device is no longer connected.");
+
+            var tcs  = new System.Threading.Tasks.TaskCompletionSource<string?>();
+            int sent = 0;
+            new Thread(() =>
+            {
+                try { CF.CFRunLoopGetCurrent(); } catch { }
+                try   { tcs.TrySetResult(EraseClient.Erase(device, () => Interlocked.Exchange(ref sent, 1))); }
+                catch (Exception ex) { tcs.TrySetResult(ex.Message); }
+            })
+            { IsBackground = true, Name = "iDeviceInfo-Erase" }.Start();
+
+            // The device reboots as soon as it accepts the command, which can leave the
+            // connection hanging; once the request has been sent, a timeout means it started.
+            return System.Threading.Tasks.Task.WhenAny(tcs.Task, System.Threading.Tasks.Task.Delay(30000))
+                .ContinueWith(t => t.Result == tcs.Task ? tcs.Task.Result
+                                 : Volatile.Read(ref sent) == 1 ? null
+                                 : "The device did not respond.",
+                              System.Threading.Tasks.TaskScheduler.Default);
+        }
+
         // ── Debug dump ────────────────────────────────────────────────────
 
         public void DumpWithAmdState()
@@ -798,6 +936,9 @@ namespace iDeviceInfo
                 $"Last callback message:      {lastMsgName}",
                 $"Last read exception:        {_lastReadException ?? "(none)"}",
                 $"Tracked connected devices:  {_connected.Count}",
+                $"Callback-reported UDIDs:    {string.Join(", ", _seenUdids.Keys)}",
+                $"usbmux USB devices:         {(UsbmuxClient.ListUsbDeviceUdids() is { } mux ? (mux.Count == 0 ? "(none)" : string.Join(", ", mux)) : "(service unreachable)")}",
+                $"Health resubscribes:        {_healthResubCount}",
                 ""
             };
 

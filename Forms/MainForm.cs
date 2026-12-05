@@ -74,6 +74,13 @@ namespace iDeviceInfo.Forms
         private readonly Label[]  _vals = new Label[RowKeys.Length];
         private readonly Button[] _cpys = new Button[RowKeys.Length];
         private readonly Button   _cpyAll;
+        private readonly Button   _erase;
+        private bool              _eraseBusy;
+
+        /// <summary>Raised when the user clicks Erase for the selected device.</summary>
+        public event EventHandler<DeviceInfo>? EraseRequested;
+
+        private static readonly Color EraseFg = Color.FromArgb(255, 105, 97);
 
         // ── Side panel ────────────────────────────────────────────────────
         private readonly Panel _sideList;   // scrollable area for device entries
@@ -308,7 +315,17 @@ namespace iDeviceInfo.Forms
             hideTray.Click += (_, _) => HideToTray();
             inner.Controls.Add(hideTray);
 
-            _cpyAll = Btn("Copy All", new Point(cx + CONTENT_W - PX - 2 - 148, y), new Size(148, 34));
+            _erase = Btn("Erase…", new Point(cx + PX + 118 + 10, y), new Size(96, 34));
+            _erase.ForeColor = EraseFg;
+            _erase.Enabled   = false;
+            _erase.Click += (_, _) =>
+            {
+                if (_sel != null && _devs.TryGetValue(_sel, out var d))
+                    EraseRequested?.Invoke(this, d);
+            };
+            inner.Controls.Add(_erase);
+
+            _cpyAll =Btn("Copy All", new Point(cx + CONTENT_W - PX - 2 - 148, y), new Size(148, 34));
             _cpyAll.Font                       = new Font("Segoe UI Semibold", 9f);
             _cpyAll.BackColor                  = Accent;
             _cpyAll.ForeColor                  = Color.White;
@@ -406,6 +423,16 @@ namespace iDeviceInfo.Forms
             _hSub.Text      = d.FullModelName +
                               (string.IsNullOrEmpty(d.ColorName) ? "" : "  ·  " + d.ColorName);
             _cpyAll.Enabled = true;
+            _erase.Enabled  = !_eraseBusy;
+        }
+
+        /// <summary>Disables the Erase button while an erase is in progress.</summary>
+        public void SetEraseBusy(bool busy)
+        {
+            if (InvokeRequired) { Invoke(() => SetEraseBusy(busy)); return; }
+            _eraseBusy     = busy;
+            _erase.Text    = busy ? "Erasing…" : "Erase…";
+            _erase.Enabled = !busy && _sel != null;
         }
 
         private void ClearContent()
@@ -415,6 +442,7 @@ namespace iDeviceInfo.Forms
             _hTitle.Text    = "iDeviceInfo";
             _hSub.Text      = "No device connected";
             _cpyAll.Enabled = false;
+            _erase.Enabled  = false;
         }
 
         // ── Side panel ────────────────────────────────────────────────────

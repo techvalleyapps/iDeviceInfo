@@ -154,7 +154,7 @@ namespace iDeviceInfo
             catch { return null; }
         }
 
-        private static byte[] ReceiveExact(IntPtr connection, int length)
+        internal static byte[] ReceiveExact(IntPtr connection, int length)
         {
             byte[] result = new byte[length];
             int offset = 0;
