@@ -4387,6 +4387,122 @@
           "hex": "#C4283A"
         }
       ]
+    },
+    "iPhone19,2": {
+      "name": "iPhone 18 Pro",
+      "type": "iPhone",
+      "released": "2026-09-18",
+      "models": [],
+      "colors": [
+        {
+          "name": "Black",
+          "hex": "#2B2B2D"
+        },
+        {
+          "name": "Burgundy",
+          "hex": "#6B2B3A"
+        },
+        {
+          "name": "Glacier",
+          "hex": "#DCE6EA"
+        }
+      ]
+    },
+    "iPhone19,3": {
+      "name": "iPhone 18 Pro Max",
+      "type": "iPhone",
+      "released": "2026-09-18",
+      "models": [],
+      "colors": [
+        {
+          "name": "Black",
+          "hex": "#2B2B2D"
+        },
+        {
+          "name": "Burgundy",
+          "hex": "#6B2B3A"
+        },
+        {
+          "name": "Glacier",
+          "hex": "#DCE6EA"
+        }
+      ]
+    },
+    "iPhone19,7": {
+      "name": "iPhone 18 Pro Max",
+      "type": "iPhone",
+      "released": "2026-09-18",
+      "models": [],
+      "colors": [
+        {
+          "name": "Black",
+          "hex": "#2B2B2D"
+        },
+        {
+          "name": "Burgundy",
+          "hex": "#6B2B3A"
+        },
+        {
+          "name": "Glacier",
+          "hex": "#DCE6EA"
+        }
+      ]
+    },
+    "iPhone19,4": {
+      "name": "iPhone Duo",
+      "type": "iPhone",
+      "released": "2026-10-23",
+      "models": [],
+      "colors": [
+        {
+          "name": "Night Sky",
+          "hex": "#2A2F3D"
+        },
+        {
+          "name": "Star White",
+          "hex": "#EDEDE8"
+        }
+      ]
+    },
+    "iPad19,1": {
+      "name": "iPad mini (A20 Pro)",
+      "type": "iPad",
+      "released": "2026-11-06",
+      "models": [
+        "A3595",
+        "A3596",
+        "A3597"
+      ],
+      "colors": [
+        {
+          "name": "Midnight",
+          "hex": "#2E3440"
+        },
+        {
+          "name": "Starlight",
+          "hex": "#E8E3D9"
+        }
+      ]
+    },
+    "iPad19,2": {
+      "name": "iPad mini (A20 Pro)",
+      "type": "iPad",
+      "released": "2026-11-06",
+      "models": [
+        "A3595",
+        "A3596",
+        "A3597"
+      ],
+      "colors": [
+        {
+          "name": "Midnight",
+          "hex": "#2E3440"
+        },
+        {
+          "name": "Starlight",
+          "hex": "#E8E3D9"
+        }
+      ]
     }
   },
   "enclosureCodes": {
