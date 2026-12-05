@@ -102,6 +102,10 @@ namespace iDeviceInfo
         {
             _uiCtx = SynchronizationContext.Current ?? new SynchronizationContext();
 
+            // Fix pair-record permissions up front so devices can (re)pair right away.
+            new Thread(() => LockdownAccess.EnsureServiceCanWrite(force: true))
+            { IsBackground = true, Name = "iDeviceInfo-LockdownAccess" }.Start();
+
             StartAmdThread();
 
             // Wait up to 5 s for subscribe + RunLoop start
@@ -503,11 +507,16 @@ namespace iDeviceInfo
             try
             {
                 AMD.AMDeviceConnect(device);
-                AMD.AMDevicePair(device); // blocks until Trust tapped or timeout
+                // On iOS 11+ this does NOT block for the Trust tap: it returns
+                // PairingDialogResponsePending right away and must be called again
+                // after the user taps Trust. TrustWatcher keeps retrying it.
+                _lastPairResult = AMD.AMDevicePair(device);
             }
             catch { }
             finally { try { AMD.AMDeviceDisconnect(device); } catch { } }
         }
+
+        private static int _lastPairResult;
 
         /// <summary>
         /// Polls AMDeviceValidatePairing every second until the device is trusted,
@@ -526,6 +535,7 @@ namespace iDeviceInfo
             // storage...). Retry a few times before settling for it, so the user doesn't have
             // to replug to get the full details.
             int incompleteReads = 0;
+            DateTime lastPair = DateTime.UtcNow;
 
             // Poll until trusted, disconnected, or disposed
             while (!ct.IsCancellationRequested && !_disposed)
@@ -539,7 +549,21 @@ namespace iDeviceInfo
 
                     bool trusted = AMD.AMDeviceValidatePairing(device) == 0;
                     AMD.AMDeviceDisconnect(device);
-                    if (!trusted) continue;
+                    if (!trusted)
+                    {
+                        // A single pair attempt is not enough: it fails while the device is
+                        // locked, and on iOS 11+ returns "dialog pending" until Trust is tapped.
+                        // Keep asking (this is what 3uTools does), which also re-shows the
+                        // Trust prompt after an unlock.
+                        if (DateTime.UtcNow - lastPair > TimeSpan.FromSeconds(2))
+                        {
+                            // Let the Apple service replace a stale admin-owned pair record.
+                            LockdownAccess.EnsureServiceCanWrite();
+                            PairDevice(device);
+                            lastPair = DateTime.UtcNow;
+                        }
+                        continue;
+                    }
 
                     // Trusted — read all fields now
                     DeviceInfo? di = ReadAllDeviceFields(device);
@@ -939,6 +963,9 @@ namespace iDeviceInfo
                 $"Callback-reported UDIDs:    {string.Join(", ", _seenUdids.Keys)}",
                 $"usbmux USB devices:         {(UsbmuxClient.ListUsbDeviceUdids() is { } mux ? (mux.Count == 0 ? "(none)" : string.Join(", ", mux)) : "(service unreachable)")}",
                 $"Health resubscribes:        {_healthResubCount}",
+                $"Last AMDevicePair result:   0x{_lastPairResult:X8}",
+                $"Pair records unlocked:      {LockdownAccess.FixedCount}",
+                $"Pending trust watchers:     {_trustWatchers.Count}",
                 ""
             };
 
